@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion Locative - Biens & Locataires</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .modal-backdrop { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 40; justify-content: center; align-items: center; }
+        .modal-content { max-height: 90vh; overflow-y: auto; }
+        .modal-backdrop.flex { display: flex; }
+        .loader { border: 2px solid #f3f3f3; border-top: 2px solid #3498db; border-radius: 50%; width: 16px; height: 16px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .nav-tab { cursor: pointer; padding: 0.75rem 1.5rem; border-bottom: 2px solid transparent; transition: all 0.2s ease-in-out; }
+        .nav-tab.active { border-bottom-color: #2563eb; color: #1e293b; font-weight: 600; }
+        .view { display: none; }
+        .view.active { display: block; }
+        .input { margin-top: 0.25rem; display: block; width: 100%; padding: 0.5rem 0.75rem; background-color: white; border: 1px solid #cbd5e1; border-radius: 0.375rem; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+        .input:focus { outline: none; box-shadow: 0 0 0 2px #3b82f6; border-color: #2563eb; }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div id="app" class="min-h-screen p-4 sm:p-6 lg:p-8">
+        <div class="max-w-7xl mx-auto">
+            <!-- En-tête -->
+            <header class="mb-6">
+                <h1 class="text-3xl font-bold text-slate-900">Gestion Locative</h1>
+                <p class="text-slate-500 mt-1">Gérez vos biens et locataires en toute simplicité.</p>
+            </header>
+
+            <!-- Navigation -->
+            <nav class="border-b border-slate-200 mb-8">
+                <div class="flex space-x-4">
+                    <div id="tab-properties" class="nav-tab active">Mes Biens</div>
+                    <div id="tab-tenants" class="nav-tab">Mes Locataires</div>
+                </div>
+            </nav>
+
+            <!-- Vues -->
+            <main>
+                <!-- Vue Biens -->
+                <div id="view-properties" class="view active">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-semibold text-slate-800">Mes Biens</h2>
+                        <button id="addPropertyBtn" class="bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-blue-700 flex items-center"><i data-lucide="plus-circle" class="mr-2 h-5 w-5"></i>Ajouter un bien</button>
+                    </div>
+                    <div id="propertiesList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                         <div id="loadingStateProperties" class="col-span-full text-center py-12"><p class="text-slate-500">Chargement...</p></div>
+                    </div>
+                </div>
+
+                <!-- Vue Locataires -->
+                <div id="view-tenants" class="view">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-semibold text-slate-800">Mes Locataires</h2>
+                        <button id="addTenantBtn" class="bg-green-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-green-700 flex items-center"><i data-lucide="user-plus" class="mr-2 h-5 w-5"></i>Ajouter un locataire</button>
+                    </div>
+                    <div id="tenantsList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div id="loadingStateTenants" class="col-span-full text-center py-12"><p class="text-slate-500">Chargement...</p></div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Modale Bien -->
+    <div id="propertyModal" class="modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl m-4 modal-content">
+            <form id="propertyForm" class="p-6">
+                <input type="hidden" id="propertyId">
+                <div class="flex justify-between items-center border-b pb-3 mb-4">
+                    <h3 id="propertyModalTitle" class="text-xl font-semibold"></h3>
+                    <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600"><i data-lucide="x" class="h-6 w-6"></i></button>
+                </div>
+                <div class="space-y-4">
+                    <h4 class="text-lg font-medium text-slate-800 border-b pb-2">Informations Générales</h4>
+                    <div><label for="propertyName" class="block text-sm font-medium text-slate-700">Nom du bien</label><input type="text" id="propertyName" required class="input"></div>
+                    <div><label for="streetAddress" class="block text-sm font-medium text-slate-700">Adresse (N°, rue...)</label><input type="text" id="streetAddress" required class="input"></div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div><label for="postalCode" class="block text-sm font-medium text-slate-700">Code Postal</label><div class="relative"><input type="text" id="postalCode" required class="input"><div id="postalCodeLoader" class="loader absolute right-3 top-3 hidden"></div></div></div>
+                        <div><label for="city" class="block text-sm font-medium text-slate-700">Ville</label><select id="city" required class="input disabled:bg-slate-100" disabled><option value="">Saisir un CP</option></select></div>
+                    </div>
+                    <div id="addressError" class="text-red-500 text-sm hidden"></div>
+                    <div><label for="fiscalId" class="block text-sm font-medium text-slate-700">Identifiant fiscal</label><input type="text" id="fiscalId" class="input"></div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div><label for="rentHC" class="block text-sm font-medium text-slate-700">Loyer hors charges (€)</label><input type="number" id="rentHC" class="input"></div>
+                        <div><label for="charges" class="block text-sm font-medium text-slate-700">Provision sur charges (€)</label><input type="number" id="charges" class="input"></div>
+                    </div>
+                    
+                    <h4 class="text-lg font-medium text-slate-800 border-b pb-2 pt-4">Détails du Logement</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                         <div><label for="housingType" class="block text-sm font-medium text-slate-700">Type de logement</label><input type="text" id="housingType" class="input" placeholder="Ex: T2, Duplex..."></div>
+                         <div><label for="buildingType" class="block text-sm font-medium text-slate-700">Type de bâtiment</label>
+                            <select id="buildingType" class="input"><option>Immeuble individuel</option><option>Immeuble collectif</option><option>Copropriété</option><option>Monopropriété</option></select>
+                        </div>
+                        <div><label for="destination" class="block text-sm font-medium text-slate-700">Destination des locaux</label>
+                            <select id="destination" class="input"><option>Usage d’habitation</option><option>Usage mixte professionnel et d’habitation</option><option>Usage professionnel</option></select>
+                        </div>
+                        <div><label for="constructionPeriod" class="block text-sm font-medium text-slate-700">Période de construction</label><input type="text" id="constructionPeriod" class="input" placeholder="Ex: Avant 1949"></div>
+                        <div><label for="surface" class="block text-sm font-medium text-slate-700">Surface habitable (m²)</label><input type="number" id="surface" class="input"></div>
+                        <div><label for="rooms" class="block text-sm font-medium text-slate-700">Nombre de pièces principales</label><input type="number" id="rooms" class="input"></div>
+                    </div>
+                    <div><label for="otherParts" class="block text-sm font-medium text-slate-700">Autres parties du logement</label><input type="text" id="otherParts" class="input" placeholder="Ex: Sas d'entrée, cave..."></div>
+                    <div><label for="equipments" class="block text-sm font-medium text-slate-700">Équipements (cuisine, sanitaires...)</label><textarea id="equipments" rows="2" class="input" placeholder="Ex: Cuisine meublée, Plaque de cuisson, Baignoire..."></textarea></div>
+                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                         <div><label for="heatingType" class="block text-sm font-medium text-slate-700">Chauffage</label><input type="text" id="heatingType" class="input" placeholder="Individuel, électrique"></div>
+                         <div><label for="hotWaterType" class="block text-sm font-medium text-slate-700">Eau chaude</label><input type="text" id="hotWaterType" class="input" placeholder="Individuel, électrique"></div>
+                         <div><label for="energyClass" class="block text-sm font-medium text-slate-700">Classe énergétique (DPE)</label><input type="text" id="energyClass" class="input" placeholder="Ex: C"></div>
+                    </div>
+                </div>
+                <div class="flex justify-end pt-4 mt-4 border-t"><button type="button" class="cancel-btn bg-white py-2 px-4 border border-slate-300 rounded-md shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50 mr-3">Annuler</button><button type="submit" class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">Sauvegarder</button></div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Modale Locataire -->
+    <div id="tenantModal" class="modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg m-4 modal-content">
+            <form id="tenantForm" class="p-6">
+                <input type="hidden" id="tenantId">
+                <div class="flex justify-between items-center border-b pb-3 mb-4"><h3 id="tenantModalTitle" class="text-xl font-semibold"></h3><button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600"><i data-lucide="x" class="h-6 w-6"></i></button></div>
+                <div class="space-y-4">
+                    <h4 class="text-lg font-medium text-slate-800">Informations du locataire</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div><label for="tenantFirstName" class="block text-sm font-medium text-slate-700">Prénom</label><input type="text" id="tenantFirstName" required class="input"></div>
+                        <div><label for="tenantLastName" class="block text-sm font-medium text-slate-700">Nom</label><input type="text" id="tenantLastName" required class="input"></div>
+                    </div>
+                    <div><label for="tenantEmail" class="block text-sm font-medium text-slate-700">Email</label><input type="email" id="tenantEmail" class="input"></div>
+                    <div><label for="tenantPhone" class="block text-sm font-medium text-slate-700">Téléphone</label><input type="tel" id="tenantPhone" class="input"></div>
+                    <div class="pt-4 border-t">
+                        <h4 class="text-lg font-medium text-slate-800">Informations du garant (optionnel)</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                             <div><label for="guarantorFirstName" class="block text-sm font-medium text-slate-700">Prénom</label><input type="text" id="guarantorFirstName" class="input"></div>
+                             <div><label for="guarantorLastName" class="block text-sm font-medium text-slate-700">Nom</label><input type="text" id="guarantorLastName" class="input"></div>
+                              <div><label for="guarantorBirthDate" class="block text-sm font-medium text-slate-700">Date de naissance</label><input type="date" id="guarantorBirthDate" class="input"></div>
+                             <div><label for="guarantorBirthPlace" class="block text-sm font-medium text-slate-700">Lieu de naissance</label><input type="text" id="guarantorBirthPlace" class="input"></div>
+                        </div>
+                        <div><label for="guarantorAddress" class="block text-sm font-medium text-slate-700 mt-4">Adresse</label><textarea id="guarantorAddress" rows="2" class="input"></textarea></div>
+                    </div>
+                </div>
+                <div class="flex justify-end pt-4 mt-4 border-t"><button type="button" class="cancel-btn bg-white py-2 px-4 border border-slate-300 rounded-md shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50 mr-3">Annuler</button><button type="submit" class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700">Sauvegarder</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modale Lier un Bien -->
+    <div id="linkPropertyModal" class="modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md m-4 modal-content">
+            <div class="p-6">
+                <input type="hidden" id="linkTenantId">
+                <div class="flex justify-between items-center border-b pb-3 mb-4">
+                    <h3 class="text-xl font-semibold">Lier à un bien</h3>
+                    <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600"><i data-lucide="x" class="h-6 w-6"></i></button>
+                </div>
+                <div id="linkPropertyList" class="space-y-2"></div>
+                <div class="flex justify-end pt-4 mt-4 border-t">
+                    <button type="button" class="cancel-btn bg-white py-2 px-4 border border-slate-300 rounded-md shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50">Annuler</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale Génération de Bail -->
+    <div id="leaseModal" class="modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl m-4 modal-content">
+            <form id="leaseForm" class="p-6">
+                <input type="hidden" id="leaseTenantId">
+                <input type="hidden" id="leasePropertyId">
+                <div class="flex justify-between items-center border-b pb-3 mb-6">
+                    <h3 class="text-xl font-semibold">Générer un bail de location</h3>
+                    <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600"><i data-lucide="x" class="h-6 w-6"></i></button>
+                </div>
+                <div class="space-y-6">
+                    <div>
+                        <h4 class="text-lg font-medium text-slate-800">Conditions Financières</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                            <div><label for="leaseRent" class="block text-sm font-medium text-slate-700">Loyer mensuel (€)</label><input type="number" id="leaseRent" required class="input"></div>
+                            <div><label for="leaseCharges" class="block text-sm font-medium text-slate-700">Provision sur charges (€)</label><input type="number" id="leaseCharges" required class="input"></div>
+                            <div><label for="leaseDeposit" class="block text-sm font-medium text-slate-700">Dépôt de garantie (€)</label><input type="number" id="leaseDeposit" required class="input"></div>
+                            <div><label for="leasePaymentDate" class="block text-sm font-medium text-slate-700">Paiement avant le (jour)</label><input type="number" id="leasePaymentDate" min="1" max="31" value="5" required class="input"></div>
+                             <div><label for="leaseReviewDate" class="block text-sm font-medium text-slate-700">Date de révision annuelle</label><input type="date" id="leaseReviewDate" required class="input"></div>
+                            <div><label for="leaseIrlQuarter" class="block text-sm font-medium text-slate-700">Trimestre IRL de référence</label>
+                                 <select id="leaseIrlQuarter" class="input"><option>Trimestre 1</option><option>Trimestre 2</option><option>Trimestre 3</option><option>Trimestre 4</option></select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="pt-4 border-t">
+                        <h4 class="text-lg font-medium text-slate-800">Durée du Contrat</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                            <div><label for="leaseStartDate" class="block text-sm font-medium text-slate-700">Date de prise d'effet</label><input type="date" id="leaseStartDate" required class="input"></div>
+                            <div><label for="leaseDuration" class="block text-sm font-medium text-slate-700">Durée (ans)</label><input type="number" id="leaseDuration" value="3" required class="input"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end pt-6 mt-6 border-t">
+                    <button type="button" class="cancel-btn bg-white py-2 px-4 border border-slate-300 rounded-md shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50 mr-3">Annuler</button>
+                    <button type="submit" class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-purple-600 hover:bg-purple-700">Générer le PDF</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modale Quittance -->
+    <div id="quittanceModal" class="modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md m-4">
+            <form id="quittanceForm" class="p-6">
+                <input type="hidden" id="quittanceTenantId"><input type="hidden" id="quittancePropertyId">
+                <div class="flex justify-between items-center border-b pb-3 mb-4">
+                    <h3 class="text-xl font-semibold">Générer une quittance</h3>
+                    <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600"><i data-lucide="x" class="h-6 w-6"></i></button>
+                </div>
+                <div class="space-y-4">
+                    <div><label for="quittanceMonth" class="block text-sm font-medium text-slate-700">Mois de la quittance</label><input type="text" id="quittanceMonth" required class="input" placeholder="Ex: Août 2025"></div>
+                    <div><label for="quittancePaymentDate" class="block text-sm font-medium text-slate-700">Date de paiement</label><input type="date" id="quittancePaymentDate" required class="input"></div>
+                </div>
+                <div class="flex justify-end pt-4 mt-4 border-t"><button type="button" class="cancel-btn bg-white py-2 px-4 border rounded-md">Annuler</button><button type="submit" class="bg-blue-600 text-white py-2 px-4 rounded-md ml-3">Générer</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modale Reçu Dépôt de Garantie -->
+    <div id="depositReceiptModal" class="modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md m-4">
+            <form id="depositReceiptForm" class="p-6">
+                <input type="hidden" id="depositTenantId"><input type="hidden" id="depositPropertyId">
+                <div class="flex justify-between items-center border-b pb-3 mb-4">
+                    <h3 class="text-xl font-semibold">Générer un reçu de dépôt</h3>
+                    <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600"><i data-lucide="x" class="h-6 w-6"></i></button>
+                </div>
+                <div class="space-y-4">
+                    <div><label for="depositAmount" class="block text-sm font-medium text-slate-700">Montant du dépôt de garantie (€)</label><input type="number" id="depositAmount" required class="input"></div>
+                    <div><label for="depositPaymentDate" class="block text-sm font-medium text-slate-700">Date de paiement</label><input type="date" id="depositPaymentDate" required class="input"></div>
+                </div>
+                <div class="flex justify-end pt-4 mt-4 border-t"><button type="button" class="cancel-btn bg-white py-2 px-4 border rounded-md">Annuler</button><button type="submit" class="bg-blue-600 text-white py-2 px-4 rounded-md ml-3">Générer</button></div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Modale de Confirmation -->
+    <div id="confirmModal" class="modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm m-4">
+            <div class="p-6 text-center">
+                <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
+                    <i data-lucide="alert-triangle" class="h-6 w-6 text-red-600"></i>
+                </div>
+                <h3 class="text-lg leading-6 font-medium text-gray-900 mt-4" id="confirmModalTitle"></h3>
+                <div class="mt-2">
+                    <p class="text-sm text-gray-500" id="confirmModalMessage"></p>
+                </div>
+                <div class="mt-6 flex justify-center space-x-4">
+                    <button id="confirmCancelBtn" type="button" class="bg-white py-2 px-4 border border-slate-300 rounded-md shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50">Annuler</button>
+                    <button id="confirmOkBtn" type="button" class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-red-600 hover:bg-red-700">Confirmer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.1/lucide.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, doc, deleteDoc, setDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+        // --- Early exit if config is missing ---
+        if (typeof __firebase_config === 'undefined') {
+            document.getElementById('app').innerHTML = `
+                <div class="max-w-7xl mx-auto p-8 text-center text-red-700 bg-red-100 rounded-lg shadow-md">
+                    <h1 class="text-2xl font-bold mb-2">Erreur de Configuration</h1>
+                    <p>La configuration de la base de données est manquante. L'application ne peut pas démarrer.</p>
+                </div>`;
+        } else {
+            const { jsPDF } = window.jspdf;
+            const firebaseConfig = JSON.parse(__firebase_config);
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            const db = getFirestore(app);
+            const storage = getStorage(app);
+            setLogLevel('debug');
+
+            let userId = null;
+            let propertiesUnsubscribe = null;
+            let tenantsUnsubscribe = null;
+            let allProperties = {};
+            let allTenants = {};
+            
+            // --- CONFIGURATION ---
+            const landlordInfo = {
+                name: "SCI SURYODINE",
+                address: "290 B allée du Roquet\n01600 TREVOUX",
+                manager: "Yohann DREUMONT"
+            };
+            
+            // --- DOM ELEMENTS ---
+            const loadingStateProperties = document.getElementById('loadingStateProperties');
+            const propertiesList = document.getElementById('propertiesList');
+            const loadingStateTenants = document.getElementById('loadingStateTenants');
+            const tenantsList = document.getElementById('tenantsList');
+            const propertyModal = document.getElementById('propertyModal');
+            const tenantModal = document.getElementById('tenantModal');
+            const linkPropertyModal = document.getElementById('linkPropertyModal');
+            const leaseModal = document.getElementById('leaseModal');
+            const addPropertyBtn = document.getElementById('addPropertyBtn');
+            const propertyForm = document.getElementById('propertyForm');
+            const addTenantBtn = document.getElementById('addTenantBtn');
+            const tenantForm = document.getElementById('tenantForm');
+            const leaseForm = document.getElementById('leaseForm');
+            const linkPropertyList = document.getElementById('linkPropertyList');
+            const postalCodeInput = document.getElementById('postalCode');
+            const citySelect = document.getElementById('city');
+            const postalCodeLoader = document.getElementById('postalCodeLoader');
+            const addressError = document.getElementById('addressError');
+            const views = document.querySelectorAll('.view');
+            const tabs = document.querySelectorAll('.nav-tab');
+            const quittanceModal = document.getElementById('quittanceModal');
+            const depositReceiptModal = document.getElementById('depositReceiptModal');
+            const quittanceForm = document.getElementById('quittanceForm');
+            const depositReceiptForm = document.getElementById('depositReceiptForm');
+
+            // --- FUNCTIONS ---
+
+            function refreshIcons() { if (typeof lucide !== 'undefined') { lucide.createIcons(); } else { setTimeout(refreshIcons, 100); } }
+
+            function listenToProperties() {
+                if (propertiesUnsubscribe) propertiesUnsubscribe();
+                if (!userId) return;
+                const q = query(collection(db, `artifacts/${appId}/users/${userId}/properties`));
+                propertiesUnsubscribe = onSnapshot(q, (snapshot) => {
+                    allProperties = {};
+                    snapshot.forEach((doc) => { allProperties[doc.id] = doc.data(); });
+                    renderProperties();
+                });
+            }
+            
+            function renderProperties() {
+                loadingStateProperties.style.display = 'none';
+                propertiesList.innerHTML = '';
+                if (Object.keys(allProperties).length === 0) {
+                    propertiesList.innerHTML = `<div class="col-span-full text-center py-12"><p class="text-slate-500">Aucun bien trouvé. Cliquez sur "Ajouter un bien" pour commencer.</p></div>`;
+                } else {
+                    for (const id in allProperties) {
+                        propertiesList.appendChild(createPropertyCard(allProperties[id], id));
+                    }
+                }
+                refreshIcons();
+            }
+
+            function createPropertyCard(property, id) {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-xl shadow-lg overflow-hidden flex flex-col';
+                const fullAddress = property.address ? `${property.address.street}, ${property.address.postalCode} ${property.address.city}` : 'Adresse non renseignée';
+                let tenantName = '';
+                if (property.status === 'occupied' && property.tenantId && allTenants[property.tenantId]) {
+                    tenantName = `${allTenants[property.tenantId].firstName} ${allTenants[property.tenantId].lastName}`;
+                }
+                const statusBadge = property.status === 'occupied' 
+                    ? `<div class="absolute top-2 right-2 bg-orange-100 text-orange-800 text-xs font-semibold px-2.5 py-0.5 rounded-full">Occupé par ${tenantName}</div>`
+                    : `<div class="absolute top-2 right-2 bg-green-100 text-green-800 text-xs font-semibold px-2.5 py-0.5 rounded-full">Disponible</div>`;
+
+                card.innerHTML = `
+                    <div class="p-6 flex-grow relative">
+                        ${statusBadge}
+                        <h4 class="font-bold text-xl text-slate-900 mt-6">${property.name || 'Sans nom'}</h4>
+                        <p class="text-sm text-slate-600 mt-1 flex items-start"><i data-lucide="map-pin" class="h-4 w-4 mr-2 text-slate-400 flex-shrink-0 mt-1"></i><span>${fullAddress}</span></p>
+                    </div>
+                    <div class="bg-slate-50 p-3 flex justify-end items-center space-x-2">
+                        <button data-id="${id}" class="edit-btn flex items-center text-sm text-slate-600 hover:text-blue-700 p-2 rounded-md"><i data-lucide="pencil" class="h-4 w-4 mr-1"></i>Modifier</button>
+                        <button data-id="${id}" class="delete-btn flex items-center text-sm text-slate-600 hover:text-red-700 p-2 rounded-md"><i data-lucide="trash-2" class="h-4 w-4 mr-1"></i>Supprimer</button>
+                    </div>`;
+                
+                card.querySelector('.edit-btn').addEventListener('click', async () => {
+                    const data = allProperties[id];
+                    if (data) {
+                        document.getElementById('propertyModalTitle').textContent = 'Modifier le bien';
+                        document.getElementById('propertyId').value = id;
+                        document.getElementById('propertyName').value = data.name || '';
+                        document.getElementById('fiscalId').value = data.fiscalId || '';
+                        document.getElementById('rentHC').value = data.rentHC || '';
+                        document.getElementById('charges').value = data.charges || '';
+                        document.getElementById('housingType').value = data.housingType || '';
+                        document.getElementById('buildingType').value = data.buildingType || 'Immeuble individuel';
+                        document.getElementById('destination').value = data.destination || 'Usage d’habitation';
+                        document.getElementById('constructionPeriod').value = data.constructionPeriod || '';
+                        document.getElementById('surface').value = data.surface || '';
+                        document.getElementById('rooms').value = data.rooms || '';
+                        document.getElementById('otherParts').value = data.otherParts || '';
+                        document.getElementById('equipments').value = data.equipments || '';
+                        document.getElementById('heatingType').value = data.heatingType || '';
+                        document.getElementById('hotWaterType').value = data.hotWaterType || '';
+                        document.getElementById('energyClass').value = data.energyClass || '';
+                        if (data.address) {
+                            document.getElementById('streetAddress').value = data.address.street || '';
+                            const postalCode = data.address.postalCode || '';
+                            document.getElementById('postalCode').value = postalCode;
+                            if (postalCode.match(/^\d{5}$/)) await fetchCities(postalCode, data.address.city);
+                        }
+                        propertyModal.classList.add('flex');
+                    }
+                });
+                card.querySelector('.delete-btn').addEventListener('click', async () => {
+                    if (await showConfirm("Voulez-vous vraiment supprimer ce bien ? Cette action est irréversible.", false, "Supprimer le bien")) {
+                        await deleteDoc(doc(db, `artifacts/${appId}/users/${userId}/properties`, id));
+                    }
+                });
+                return card;
+            }
+
+            function listenToTenants() {
+                if (tenantsUnsubscribe) tenantsUnsubscribe();
+                if (!userId) return;
+                const q = query(collection(db, `artifacts/${appId}/users/${userId}/tenants`));
+                tenantsUnsubscribe = onSnapshot(q, (snapshot) => {
+                    allTenants = {};
+                    snapshot.forEach((doc) => { allTenants[doc.id] = doc.data(); });
+                    renderTenants();
+                    renderProperties(); // Re-render properties to update tenant names
+                });
+            }
+            
+            function renderTenants() {
+                loadingStateTenants.style.display = 'none';
+                tenantsList.innerHTML = '';
+                if (Object.keys(allTenants).length === 0) {
+                    tenantsList.innerHTML = `<div class="col-span-full text-center py-12"><p class="text-slate-500">Aucun locataire trouvé. Cliquez sur "Ajouter un locataire" pour commencer.</p></div>`;
+                } else {
+                    for (const id in allTenants) {
+                        tenantsList.appendChild(createTenantCard(allTenants[id], id));
+                    }
+                }
+                refreshIcons();
+            }
+
+            function createTenantCard(tenant, id) {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-xl shadow-lg overflow-hidden flex flex-col';
+                const propertyName = tenant.propertyId ? (allProperties[tenant.propertyId]?.name || 'Bien non trouvé') : 'Aucun bien lié';
+                
+                const hasProperty = !!tenant.propertyId;
+                const hasGuarantor = tenant.guarantor && tenant.guarantor.firstName && tenant.guarantor.lastName;
+
+                const buttonsHTML = `
+                    <div class="grid grid-cols-2 gap-2 mt-4">
+                        <button ${!hasProperty && 'disabled'} data-tenant-id="${id}" data-property-id="${tenant.propertyId}" class="generate-lease-btn flex items-center text-sm text-white bg-purple-600 hover:bg-purple-700 p-2 rounded-md w-full justify-center disabled:bg-slate-300 disabled:cursor-not-allowed"><i data-lucide="file-text" class="h-4 w-4 mr-1"></i>Bail</button>
+                        <button ${!hasProperty || !hasGuarantor ? 'disabled' : ''} data-tenant-id="${id}" data-property-id="${tenant.propertyId}" class="generate-guarantor-btn flex items-center text-sm text-white bg-blue-600 hover:bg-blue-700 p-2 rounded-md w-full justify-center disabled:bg-slate-300 disabled:cursor-not-allowed"><i data-lucide="shield" class="h-4 w-4 mr-1"></i>Caution</button>
+                        <button ${!hasProperty && 'disabled'} data-tenant-id="${id}" data-property-id="${tenant.propertyId}" class="generate-regulations-btn flex items-center text-sm text-white bg-gray-600 hover:bg-gray-700 p-2 rounded-md w-full justify-center disabled:bg-slate-300 disabled:cursor-not-allowed"><i data-lucide="book-marked" class="h-4 w-4 mr-1"></i>Règlement</button>
+                        <button ${!hasProperty && 'disabled'} data-tenant-id="${id}" data-property-id="${tenant.propertyId}" class="generate-quittance-btn flex items-center text-sm text-white bg-teal-600 hover:bg-teal-700 p-2 rounded-md w-full justify-center disabled:bg-slate-300 disabled:cursor-not-allowed"><i data-lucide="receipt" class="h-4 w-4 mr-1"></i>Quittance</button>
+                        <button ${!hasProperty && 'disabled'} data-tenant-id="${id}" data-property-id="${tenant.propertyId}" class="generate-deposit-receipt-btn flex items-center text-sm text-white bg-cyan-600 hover:bg-cyan-700 p-2 rounded-md w-full justify-center disabled:bg-slate-300 disabled:cursor-not-allowed col-span-2"><i data-lucide="shield-check" class="h-4 w-4 mr-1"></i>Reçu Dépôt Garantie</button>
+                    </div>
+                `;
+
+                card.innerHTML = `
+                    <div class="p-6 flex-grow">
+                        <h4 class="font-bold text-xl text-slate-900">${tenant.firstName} ${tenant.lastName}</h4>
+                        <p class="text-sm text-slate-600 mt-1"><i data-lucide="mail" class="inline h-4 w-4 mr-1"></i>${tenant.email || 'N/A'}</p>
+                        <p class="text-sm text-slate-600 mt-1"><i data-lucide="phone" class="inline h-4 w-4 mr-1"></i>${tenant.phone || 'N/A'}</p>
+                        <p class="text-sm text-slate-600 mt-4 font-semibold"><i data-lucide="home" class="inline h-4 w-4 mr-1"></i>${propertyName}</p>
+                        ${buttonsHTML}
+                    </div>
+                    <div class="bg-slate-50 p-3 flex justify-end items-center space-x-2">
+                        <button data-id="${id}" class="link-property-btn flex items-center text-sm text-slate-600 hover:text-purple-700 p-2 rounded-md"><i data-lucide="link" class="h-4 w-4 mr-1"></i>Lier</button>
+                        <button data-id="${id}" class="edit-btn flex items-center text-sm text-slate-600 hover:text-blue-700 p-2 rounded-md"><i data-lucide="pencil" class="h-4 w-4 mr-1"></i>Modifier</button>
+                        <button data-id="${id}" class="delete-btn flex items-center text-sm text-slate-600 hover:text-red-700 p-2 rounded-md"><i data-lucide="trash-2" class="h-4 w-4 mr-1"></i>Supprimer</button>
+                    </div>`;
+
+                card.querySelector('.edit-btn').addEventListener('click', () => {
+                    const data = allTenants[id];
+                    if(data) {
+                        tenantForm.reset();
+                        document.getElementById('tenantModalTitle').textContent = 'Modifier le locataire';
+                        document.getElementById('tenantId').value = id;
+                        document.getElementById('tenantFirstName').value = data.firstName; document.getElementById('tenantLastName').value = data.lastName;
+                        document.getElementById('tenantEmail').value = data.email || ''; document.getElementById('tenantPhone').value = data.phone || '';
+                        if(data.guarantor) {
+                            document.getElementById('guarantorFirstName').value = data.guarantor.firstName || ''; document.getElementById('guarantorLastName').value = data.guarantor.lastName || '';
+                            document.getElementById('guarantorAddress').value = data.guarantor.address || '';
+                            document.getElementById('guarantorBirthDate').value = data.guarantor.birthDate || '';
+                            document.getElementById('guarantorBirthPlace').value = data.guarantor.birthPlace || '';
+                        }
+                        tenantModal.classList.add('flex');
+                    }
+                });
+                card.querySelector('.delete-btn').addEventListener('click', async () => {
+                    if (await showConfirm("Voulez-vous vraiment supprimer ce locataire ? Le bien associé (s'il existe) sera marqué comme disponible.", false, "Supprimer le locataire")) {
+                        const currentPropertyId = allTenants[id]?.propertyId;
+                        if(currentPropertyId) await setDoc(doc(db, `artifacts/${appId}/users/${userId}/properties`, currentPropertyId), { status: 'available', tenantId: null }, { merge: true });
+                        await deleteDoc(doc(db, `artifacts/${appId}/users/${userId}/tenants`, id));
+                    }
+                });
+                card.querySelector('.link-property-btn').addEventListener('click', () => openLinkPropertyModal(id));
+                card.querySelector('.generate-lease-btn')?.addEventListener('click', (e) => openLeaseModal(e.currentTarget.dataset.tenantId, e.currentTarget.dataset.propertyId));
+                card.querySelector('.generate-guarantor-btn')?.addEventListener('click', (e) => generateGuarantorPDF(e.currentTarget.dataset.tenantId, e.currentTarget.dataset.propertyId));
+                card.querySelector('.generate-regulations-btn')?.addEventListener('click', (e) => generateRegulationsPDF(e.currentTarget.dataset.tenantId, e.currentTarget.dataset.propertyId));
+                card.querySelector('.generate-quittance-btn')?.addEventListener('click', (e) => openQuittanceModal(e.currentTarget.dataset.tenantId, e.currentTarget.dataset.propertyId));
+                card.querySelector('.generate-deposit-receipt-btn')?.addEventListener('click', (e) => openDepositReceiptModal(e.currentTarget.dataset.tenantId, e.currentTarget.dataset.propertyId));
+                return card;
+            }
+            
+            function openLinkPropertyModal(tenantId) {
+                document.getElementById('linkTenantId').value = tenantId;
+                linkPropertyList.innerHTML = '';
+                const availableProperties = Object.entries(allProperties).filter(([, prop]) => prop.status !== 'occupied' || prop.tenantId === tenantId);
+                if(availableProperties.length === 0) {
+                    linkPropertyList.innerHTML = '<p class="text-slate-500 text-center">Aucun bien disponible.</p>';
+                } else {
+                    availableProperties.forEach(([id, prop]) => {
+                        const btn = document.createElement('button');
+                        btn.className = 'w-full text-left p-2 rounded-md hover:bg-slate-100';
+                        btn.textContent = prop.name;
+                        btn.onclick = () => linkTenantToProperty(tenantId, id);
+                        linkPropertyList.appendChild(btn);
+                    });
+                }
+                linkPropertyModal.classList.add('flex');
+            }
+
+            async function linkTenantToProperty(tenantId, newPropertyId) {
+                if(!userId) return;
+                const tenantRef = doc(db, `artifacts/${appId}/users/${userId}/tenants`, tenantId);
+                const newPropertyRef = doc(db, `artifacts/${appId}/users/${userId}/properties`, newPropertyId);
+                try {
+                    const oldPropertyId = allTenants[tenantId]?.propertyId;
+                    if(oldPropertyId && oldPropertyId !== newPropertyId) {
+                        await setDoc(doc(db, `artifacts/${appId}/users/${userId}/properties`, oldPropertyId), { status: 'available', tenantId: null }, { merge: true });
+                    }
+                    await setDoc(tenantRef, { propertyId: newPropertyId }, { merge: true });
+                    await setDoc(newPropertyRef, { status: 'occupied', tenantId: tenantId }, { merge: true });
+                    linkPropertyModal.classList.remove('flex');
+                } catch (error) { 
+                    console.error("Link Error:", error); 
+                    showConfirm("Erreur lors de la liaison du bien.", true, "Erreur");
+                }
+            }
+
+            function openLeaseModal(tenantId, propertyId) {
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('leaseTenantId').value = tenantId;
+                document.getElementById('leasePropertyId').value = propertyId;
+                const property = allProperties[propertyId];
+                if (property) {
+                    document.getElementById('leaseRent').value = property.rentHC || '';
+                    document.getElementById('leaseCharges').value = property.charges || '';
+                    document.getElementById('leaseDeposit').value = property.rentHC || ''; // Default deposit to 1 month rent
+                }
+                document.getElementById('leaseStartDate').value = today;
+                document.getElementById('leaseReviewDate').value = today;
+                leaseModal.classList.add('flex');
+            }
+            
+            function openQuittanceModal(tenantId, propertyId) {
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('quittanceTenantId').value = tenantId;
+                document.getElementById('quittancePropertyId').value = propertyId;
+                document.getElementById('quittancePaymentDate').value = today;
+                quittanceModal.classList.add('flex');
+            }
+            
+            function openDepositReceiptModal(tenantId, propertyId) {
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('depositTenantId').value = tenantId;
+                document.getElementById('depositPropertyId').value = propertyId;
+                const property = allProperties[propertyId];
+                if (property) {
+                    document.getElementById('depositAmount').value = property.rentHC || '';
+                }
+                document.getElementById('depositPaymentDate').value = today;
+                depositReceiptModal.classList.add('flex');
+            }
+
+            function numberToWords(num) {
+                const a = ['','un','deux','trois','quatre','cinq','six','sept','huit','neuf','dix','onze','douze','treize','quatorze','quinze','seize','dix-sept','dix-huit','dix-neuf'];
+                const b = ['', '', 'vingt','trente','quarante','cinquante','soixante','soixante-dix','quatre-vingt','quatre-vingt-dix'];
+                const c = ['','mille','million','milliard','billion'];
+
+                function convert(n) {
+                    if (n === 0) return '';
+                    if (n < 20) return a[n];
+                    if (n < 100) {
+                        let ten = Math.floor(n / 10);
+                        let unit = n % 10;
+                        if (ten === 7 || ten === 9) {
+                            return b[ten - 1] + (unit === 1 ? '-et-' : '-') + a[10 + unit];
+                        }
+                        return b[ten] + (unit === 1 ? '-et-' : (unit > 0 ? '-' : '')) + a[unit];
+                    }
+                    if (n < 1000) {
+                        let hundred = Math.floor(n / 100);
+                        let remainder = n % 100;
+                        let str = (hundred > 1 ? a[hundred] + '-' : '') + 'cent';
+                        if (remainder > 0) str += ' ' + convert(remainder);
+                        else if (hundred > 1) str += 's';
+                        return str;
+                    }
+                    return '';
+                }
+
+                if (num === 0) return 'zéro';
+                let words = '';
+                let i = 0;
+                while (num > 0) {
+                    if (num % 1000 !== 0) {
+                        let chunk = num % 1000;
+                        let chunkWords = convert(chunk);
+                        if (i > 0) {
+                            if (chunk === 1 && i === 1) chunkWords = ''; // 'un mille' -> 'mille'
+                            chunkWords += ' ' + c[i] + (chunk > 1 && i > 0 ? 's' : '');
+                        }
+                        words = chunkWords + ' ' + words;
+                    }
+                    num = Math.floor(num / 1000);
+                    i++;
+                }
+                return words.trim().replace(/\s+/g, ' ');
+            }
+
+            // --- PDF GENERATION ---
+            
+            function generateLeasePDF(tenantId, propertyId, leaseData) {
+                const tenant = allTenants[tenantId];
+                const property = allProperties[propertyId];
+                if (!tenant || !property) { 
+                    return showConfirm("Données du locataire ou du bien introuvables.", true, "Erreur");
+                }
+                
+                const doc = new jsPDF();
+                const margin = 20;
+                const textWidth = doc.internal.pageSize.getWidth() - margin * 2;
+                let y = 15;
+
+                // --- HELPERS ---
+                const titleColor = [0, 51, 102];
+
+                const addSectionTitle = (title) => {
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(11);
+                    doc.setTextColor(titleColor[0], titleColor[1], titleColor[2]);
+                    doc.text(title, margin, y);
+                    doc.setDrawColor(titleColor[0], titleColor[1], titleColor[2]);
+                    doc.line(margin, y + 1.5, margin + doc.getTextWidth(title), y + 1.5);
+                    doc.setTextColor(0, 0, 0);
+                    y += 8;
+                };
+
+                const addText = (text, options = {}) => {
+                    const indent = options.indent || 0;
+                    const spaceAfter = options.spaceAfter || 5;
+                    const fontSize = options.fontSize || 10;
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(fontSize);
+                    const splitText = doc.splitTextToSize(text, textWidth - indent);
+                    doc.text(splitText, margin + indent, y);
+                    y += (splitText.length * (fontSize * 0.35)) + spaceAfter;
+                };
+                
+                const addBoldText = (label, value, posX, posY) => {
+                    doc.setFont('helvetica', 'normal');
+                    doc.text(label, posX, posY);
+                    const labelWidth = doc.getTextWidth(label);
+                    doc.setFont('helvetica', 'bold');
+                    doc.text(value, posX + labelWidth, posY);
+                    doc.setFont('helvetica', 'normal');
+                };
+
+
+                // --- HEADER ---
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(14);
+                doc.setTextColor(titleColor[0], titleColor[1], titleColor[2]);
+                doc.text("CONTRAT DE LOCATION - LOGEMENT NON MEUBLÉ", 105, y, { align: 'center' });
+                doc.setTextColor(0, 0, 0);
+                y += 7;
+                doc.setFontSize(9);
+                doc.setFont('helvetica', 'normal');
+                doc.text("(Loi n°89-462 du 6 juillet 1989)", 105, y, { align: 'center' });
+                y += 12;
+
+                // --- SECTION 1: PARTIES ---
+                addSectionTitle("1. DÉSIGNATION DES PARTIES");
+                let initialY = y;
+                let col1_x = margin;
+                let col2_x = 110;
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(10);
+                doc.text("LE BAILLEUR :", col1_x, y);
+                y += 6;
+                doc.setFont('helvetica', 'normal');
+                
+                let bailleurAddr = landlordInfo.address.split('\n');
+                addBoldText("Dénomination: ", landlordInfo.name, col1_x, y); y += 5;
+                doc.text(`Siège social: ${bailleurAddr[0]}`, col1_x, y); y += 5;
+                doc.text(`${bailleurAddr[1]}`, col1_x, y); y += 5;
+                doc.text(`Représenté par: ${landlordInfo.manager}`, col1_x, y);
+                let y1 = y + 5;
+
+                y = initialY;
+                doc.setFont('helvetica', 'bold');
+                doc.text("LE LOCATAIRE:", col2_x, y);
+                y += 6;
+                doc.setFont('helvetica', 'normal');
+                
+                addBoldText("Nom et prénom: ", `${tenant.firstName} ${tenant.lastName}`, col2_x, y); y += 5;
+                doc.text(`Email: ${tenant.email || 'N/A'}`, col2_x, y); y += 5;
+                doc.text(`Téléphone: ${tenant.phone || 'N/A'}`, col2_x, y); y += 5;
+                
+                const guarantor = tenant.guarantor;
+                if (guarantor && guarantor.firstName && guarantor.lastName) {
+                    addBoldText("Nom du garant: ", `${guarantor.firstName} ${guarantor.lastName}`, col2_x, y); y+=5;
+                    doc.text(`Adresse du garant: ${guarantor.address || 'N/A'}`, col2_x, y); y += 5;
+                }
+                let y2 = y;
+                
+                y = Math.max(y1, y2) + 4;
+
+
+                // --- SECTION 2: OBJET DU CONTRAT ---
+                addSectionTitle("2. OBJET DU CONTRAT");
+                addText("Le présent contrat a pour objet la location d'un logement ainsi déterminé :", {spaceAfter: 2});
+                
+                initialY = y;
+                let leftCol = `Type: ${property.housingType || 'N/A'} dans ${property.buildingType || 'N/A'}\nDestination: ${property.destination || 'N/A'}\nPièces principales: ${property.rooms || 'N/A'}\nAutres parties: ${property.otherParts || 'N/A'}\nÉquipements: ${property.equipments || 'N/A'}\nChauffage: ${property.heatingType || 'N/A'}\nDPE: ${property.energyClass || 'N/A'}`;
+                let rightCol = `Adresse: ${property.address.street}, ${property.address.postalCode} ${property.address.city}\nSurface: ${property.surface || 'N/A'} m²\nConstruction: ${property.constructionPeriod || 'N/A'}\nEau chaude: ${property.hotWaterType || 'N/A'}`;
+                
+                let splitLeft = doc.splitTextToSize(leftCol, col2_x - col1_x - 5);
+                doc.text(splitLeft, col1_x, y);
+                y1 = y + (splitLeft.length * 5);
+
+                let splitRight = doc.splitTextToSize(rightCol, doc.internal.pageSize.getWidth() - col2_x - margin);
+                doc.text(splitRight, col2_x, y);
+                y2 = y + (splitRight.length * 5);
+                
+                y = Math.max(y1, y2) + 1; // Reduced space
+
+                const decentHousingText = `Rappel: un logement décent doit respecter les critères minimaux de performance suivants:\nA) En France métropolitaine:\nA.1) A compter du 1er janvier 2025, le niveau de performance minimal du logement correspond à la classe F du DPE;\nA.2) A compter du 1er janvier 2028, le niveau de performance minimal du logement correspond à la classe E du DPE;\nA.3) A compter du 1er janvier 2034, le niveau de performance minimal du logement correspond à la classe D du DPE.\nB) En Guadeloupe, en Martinique, en Guyane, à La Réunion et à Mayotte:\nB.1) A compter du 1er janvier 2028, le niveau de performance minimal du logement correspond à la classe F du DPE;\nB.2) A compter du 1er janvier 2031, le niveau de performance minimal du logement correspond à la classe E du DPE.\nLa consommation d'énergie finale et le niveau de performance du logement sont déterminés selon la méthode du diagnostic de performance énergétique mentionné à l'article L. 126-26 du code de la construction et de l'habitation.`;
+                addText(decentHousingText, {spaceAfter: 6, fontSize: 8});
+
+                // --- SECTION 3: DATE D'EFFET ET DUREE ---
+                addSectionTitle("3. DATE DE PRISE D'EFFET ET DURÉE DU CONTRAT");
+                let dureeText = `Le présent contrat est consenti pour une durée de ${leaseData.duration} années entières et consécutives, à compter du ${new Date(leaseData.startDate).toLocaleDateString('fr-FR')}.`;
+                addText(dureeText, {spaceAfter: 4});
+                let reconductionText = "En l’absence de proposition de renouvellement du contrat, celui-ci est, à son terme, reconduit tacitement pour 3 ou 6 ans et dans les mêmes conditions. Le locataire peut mettre fin au bail à tout moment, après avoir donné congé. Le bailleur, quant à lui, peut mettre fin au bail à son échéance et après avoir donné congé, soit pour reprendre le logement en vue de l’occuper lui-même ou une personne de sa famille, soit pour le vendre, soit pour un motif sérieux et légitime.";
+                addText(reconductionText, {spaceAfter: 8, fontSize: 8});
+
+
+                // --- SECTION 4: CONDITIONS FINANCIERES ---
+                addSectionTitle("4. CONDITIONS FINANCIÈRES");
+                const rent = parseFloat(leaseData.rent);
+                const charges = parseFloat(leaseData.charges);
+                const deposit = parseFloat(leaseData.deposit);
+                const totalDue = rent + charges;
+
+                doc.setFontSize(10);
+                doc.setFont('helvetica', 'bold');
+                doc.text("A. Loyer:", margin, y); y += 6;
+                doc.setFont('helvetica', 'normal');
+                addText(`1. Fixation du loyer initial:`, {indent: 5, spaceAfter: 2});
+                addBoldText(`Montant du loyer mensuel: `, `${rent.toFixed(2)} €`, margin + 5, y); y += 5;
+                addText(`2. Modalités de révision:\nDate de révision du loyer annuel: ${new Date(leaseData.reviewDate).toLocaleDateString('fr-FR')}\nDate ou trimestre de référence de l'Indice de Référence du Loyer: ${leaseData.irlQuarter}`, {indent: 5, spaceAfter: 4});
+                
+                doc.setFont('helvetica', 'bold');
+                doc.text("B. Charges récupérables:", margin, y); y += 6;
+                doc.setFont('helvetica', 'normal');
+                let chargesIntroText = "Le locataire s'engage à payer, en sus du loyer, une provision mensuelle au titre des charges locatives, correspondant notamment à l'eau froide et l'enlèvement des ordures ménagères.";
+                addText(chargesIntroText, {indent: 5, spaceAfter: 2});
+                addText(`1. Modalité de règlement: Provisions sur charges avec régularisation annuelle`, {indent: 5, spaceAfter: 2});
+                addBoldText(`2. Montant des provisions sur charges: `, `${charges.toFixed(2)} €`, margin + 5, y); y += 6;
+
+                doc.setFont('helvetica', 'bold');
+                doc.text("C. Modalités de paiement:", margin, y); y += 6;
+                doc.setFont('helvetica', 'normal');
+                let paymentText = `Le loyer est payé d'avance, mensuellement et dû avant le ${leaseData.paymentDay} de chaque mois.\nLe montant total dû pour un mois de location est de `;
+                let splitPayment = doc.splitTextToSize(paymentText, textWidth);
+                doc.text(splitPayment, margin + 5, y);
+                let paymentTextWidth = doc.getTextWidth("Le montant total dû pour un mois de location est de ");
+                doc.setFont('helvetica', 'bold');
+                doc.text(`${totalDue.toFixed(2)} €`, margin + 5 + paymentTextWidth, y + 5);
+                doc.setFont('helvetica', 'normal');
+                y += 10;
+                addText(`détaillé comme suit :\n- Loyer ${rent.toFixed(2)} €\n- Charges récupérables ${charges.toFixed(2)} €`, {indent: 5, spaceAfter: 8});
+                
+                doc.addPage();
+                y = margin;
+
+                // --- SECTION 5, 6, 7, 8, 9 ---
+                addSectionTitle("5. GARANTIES");
+                let depositText = `Le cas échéant, montant du dépôt de garantie de l'exécution des obligations du locataire ou garantie autonome:\n`;
+                addText(depositText, {spaceAfter: 2});
+                addBoldText("", `${deposit.toFixed(2)} € (${numberToWords(deposit)} euros)`, margin, y);
+                y += 8;
+
+                addSectionTitle("6. CLAUSE DE SOLIDARITÉ");
+                addText("Pour l'exécution de toutes les obligations du présent contrat en cas de pluralité de locataires, il y aura solidarité et indivisibilité entre eux.", {spaceAfter: 8});
+
+                addSectionTitle("7. CLAUSE RÉSOLUTOIRE");
+                addText("Le présent contrat sera résilié de plein droit:\n- en cas de défaut de paiement du loyer, des provisions de charge, ou de la régularisation annuelle de charge\n- en cas de défaut de versement du dépôt de garantie\n- en cas de défaut d'assurance des risques locatifs par le locataire (sauf si le bailleur a souscrit une assurance pour le locataire)\n- en cas de trouble de voisinage constaté par une décision de justice", {spaceAfter: 8});
+
+                addSectionTitle("8. CONDITIONS PARTICULIÈRES");
+                const dottedLine = '. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .';
+                addText(dottedLine, {spaceAfter: 4});
+                addText(dottedLine, {spaceAfter: 4});
+                addText(dottedLine, {spaceAfter: 8});
+
+                addSectionTitle("9. ANNEXES");
+                addText("Sont annexées et jointes au contrat de location les pièces suivantes :");
+                const annexesList = [
+                    "Le cas échéant, un extrait du règlement concernant la destination de l'immeuble, la jouissance et l'usage des parties privatives et communes et précisant la quote-part afférente au lot loué dans chacune des catégories de charges.",
+                    "Un dossier de diagnostic technique comprenant: un DPE, un constat de risque d'exposition au plomb, amiante, état des installations électriques et gaz, état des risques naturels et technologiques.",
+                    "Une notice d'information relative aux droits et obligations des locataires et des bailleurs.",
+                    "Un état des lieux (établi lors de la remise des clés)."
+                ];
+                annexesList.forEach(item => {
+                    let currentY = y; // Store current y before text is added
+                    addText(item, {indent: 5, spaceAfter: 6});
+                    doc.rect(margin, currentY, 3, 3); // Use stored y for the checkbox
+                });
+
+                // --- SIGNATURES ---
+                y += 10; // Add some space before signatures
+                addText(`Fait à ________________________ le ________________________`, {spaceAfter: 20});
+                doc.text("Le Bailleur", margin, y);
+                doc.text("Le Locataire", 120, y);
+                y+=3;
+                doc.setFontSize(8);
+                doc.setFont('helvetica', 'italic');
+                doc.text("(précédé de la mention « Lu et approuvé »)", margin, y);
+                doc.text("(précédé de la mention « Lu et approuvé »)", 120, y);
+                y+=5;
+                doc.setFontSize(9);
+                doc.setFont('helvetica', 'normal');
+                doc.text("Exemplaires originaux dont un remis à chaque signataire.", 105, y, { align: 'center' });
+
+
+                doc.save(`Bail_${tenant.lastName}_${property.name.replace(/\s/g, '_')}.pdf`);
+            }
+            
+            function generateGuarantorPDF(tenantId, propertyId) {
+                const tenant = allTenants[tenantId];
+                const property = allProperties[propertyId];
+                const guarantor = tenant?.guarantor;
+
+                if (!tenant || !property || !guarantor || !guarantor.firstName) {
+                    return showConfirm("Données du locataire, du bien ou du garant introuvables.", true, "Erreur");
+                }
+                
+                const doc = new jsPDF();
+                const margin = 20;
+                const textWidth = doc.internal.pageSize.getWidth() - margin * 2;
+                let y = margin;
+                
+                const addText = (text, options = {}) => {
+                    const indent = options.indent || 0;
+                    const spaceAfter = options.spaceAfter || 5;
+                    const fontSize = options.fontSize || 10;
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(fontSize);
+                    const splitText = doc.splitTextToSize(text, textWidth - indent);
+                    doc.text(splitText, margin + indent, y);
+                    y += (splitText.length * (fontSize * 0.35)) + spaceAfter;
+                };
+                
+                const titleColor = [0, 51, 102];
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(14);
+                doc.setTextColor(titleColor[0], titleColor[1], titleColor[2]);
+                doc.text("ACTE DE CAUTIONNEMENT", 105, y, { align: 'center' });
+                doc.setTextColor(0, 0, 0);
+                y += 15;
+
+                let firstLine = `Je soussigné(e) ${guarantor.firstName} ${guarantor.lastName}, né(e) le ${guarantor.birthDate ? new Date(guarantor.birthDate).toLocaleDateString('fr-FR') : '................'} à ${guarantor.birthPlace || '....................'}, résidant à l'adresse suivante : ${guarantor.address || '....................................................................'}, déclare me porter caution Solidaire de ${tenant.firstName} ${tenant.lastName} pour les obligations résultant du bail qui lui a été consenti par la ${landlordInfo.name}, domicilié au ${landlordInfo.address.replace('\n', ' ')} pour la location du logement situé ${property.address.street}, ${property.address.postalCode} ${property.address.city}`;
+                addText(firstLine, {spaceAfter: 8});
+
+                const totalRent = parseFloat(property.rentHC || 0) + parseFloat(property.charges || 0);
+                let rentText = `J'ai pris connaissance du montant du loyer de ${numberToWords(totalRent)} euros, soit ${totalRent.toFixed(2)} € par mois. Il sera révisé annuellement tous les ${leaseModal.querySelector('#leaseReviewDate').value ? new Date(leaseModal.querySelector('#leaseReviewDate').value).toLocaleDateString('fr-FR') : '.........................'} selon la variation de l'indice de référence des loyers publié par l'INSEE au ${leaseModal.querySelector('#leaseIrlQuarter').value} de référence de l'IRL.`;
+                addText(rentText, {spaceAfter: 8});
+
+                addText("Cet engagement vaut pour le paiement, en cas de défaillance du locataire, des loyers, des indemnités d'occupation, des charges, des réparations et des dégradations locatives, des impôts et taxes, des frais et dépens de procédure, des coûts des actes dus, en principal et accessoires.", {spaceAfter: 8});
+                addText("Cet engagement est valable pour toute la durée du bail initial (3 ans), éventuellement renouvelée par tacite reconduction, dans la limite de 6 ans, sauf résiliation anticipée du bail ou libération écrite de la présente caution par le bailleur.", {spaceAfter: 8});
+                
+                addText("Je reconnais avoir pris connaissance de l'avant-dernier alinéa de l'article 22-1 de la loi du 6 juillet 1989, selon lequel :", {spaceAfter: 4});
+                addText("« Lorsque le cautionnement d'obligations résultant d'un contrat de location conclu en application du présent titre ne comporte aucune indication de durée ou lorsque la durée du cautionnement est stipulée indéterminée, la caution peut le résilier unilatéralement. La résiliation prend effet au terme du contrat de location, qu'il s'agisse du contrat initial ou d'un contrat reconduit ou renouvelé au cours duquel le bailleur reçoit notification de la résiliation. »", {indent: 5, spaceAfter: 8});
+
+                addText("Je reconnais également avoir pris connaissance de l'article 2297 du code civil, selon lequel :", {spaceAfter: 4});
+                addText("« Si la caution est privée des bénéfices de discussion ou de division, elle reconnaît ne pouvoir exiger du créancier qu'il poursuive d'abord le débiteur ou qu'il divise ses poursuites entre les cautions. À défaut, elle conserve le droit de se prévaloir de ces bénéfices. »", {indent: 5, spaceAfter: 15});
+
+                doc.text("Lieu ........................................", margin, y);
+                doc.text("Date.........................", 120, y);
+                y += 10;
+                doc.text("Nom Prénom de la caution....................................", margin, y);
+                y += 10;
+                doc.text("Signature", margin, y);
+
+                doc.save(`Acte_Caution_${tenant.lastName}.pdf`);
+            }
+            
+            function generateRegulationsPDF(tenantId, propertyId) {
+                const tenant = allTenants[tenantId];
+                const property = allProperties[propertyId];
+                if (!tenant || !property) { return showConfirm("Données du locataire ou du bien introuvables.", true, "Erreur"); }
+                
+                const doc = new jsPDF();
+                const margin = 20;
+                let y = margin;
+                const titleColor = [0, 51, 102];
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(14);
+                doc.setTextColor(titleColor[0], titleColor[1], titleColor[2]);
+                doc.text("Règlement de jouissance et d’usage – Immeuble en monopropriété", 105, y, { align: 'center' });
+                doc.setTextColor(0, 0, 0);
+                y += 15;
+
+                doc.setFontSize(10);
+                doc.setFont('helvetica', 'normal');
+                doc.text(`Immeuble situé au : ${property.address.street}, ${property.address.postalCode} ${property.address.city}`, margin, y); y += 7;
+                doc.text(`Lot loué : ${property.housingType || 'Appartement'}`, margin, y); y += 7;
+                doc.text(`Nom du bailleur : ${landlordInfo.name}`, margin, y); y += 7;
+                doc.text(`Nom du locataire : ${tenant.firstName} ${tenant.lastName}`, margin, y); y += 7;
+                doc.text(`Date de signature : ____ / ____ / ________`, margin, y); y += 10;
+
+                const sections = [
+                    { title: "1. Destination de l’immeuble", text: "L’immeuble est exclusivement destiné à un usage d’habitation. Il est interdit d’y exercer une activité artisanale, commerciale, industrielle ou libérale, sauf autorisation expresse du bailleur." },
+                    { title: "2. Jouissance et usage des parties privatives", text: "Le locataire jouira paisiblement du logement loué conformément à sa destination. Il s’engage à :\n- Ne pas causer de troubles de voisinage (bruits, odeurs, tapage…);\n- Maintenir les lieux en bon état d’entretien;\n- Respecter les règles d’hygiène et de sécurité.\n- Les travaux ou aménagements ne peuvent être réalisés sans l’accord écrit du bailleur." },
+                    { title: "3. Jouissance et usage des parties communes", text: "Les parties communes de l’immeuble (escaliers, allées, espaces extérieurs, hall d’entrée, etc.) sont à usage collectif. Le locataire s’interdit notamment :\n- D’y entreposer des objets personnels (meubles, vélos, etc.);\n- D’y faire du bruit excessif ou d’y fumer;\n- D’y jeter des déchets ou de les détériorer." },
+                    { title: "4. Répartition des charges et quote-part afférente au lot loué", text: `Le lot loué est tenu au paiement des charges locatives. La provision mensuelle est de ${property.charges || 'X'} €, avec régularisation annuelle.` },
+                    { title: "5. Clauses diverses", text: "Le non-respect du présent règlement pourra entraîner une mise en demeure et, le cas échéant, une résiliation anticipée du bail pour manquement grave à l’obligation de jouissance paisible." }
+                ];
+
+                sections.forEach(section => {
+                    if (y > 250) { doc.addPage(); y = margin; }
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(11);
+                    doc.setTextColor(titleColor[0], titleColor[1], titleColor[2]);
+                    doc.text(section.title, margin, y);
+                    doc.setDrawColor(titleColor[0], titleColor[1], titleColor[2]);
+                    doc.line(margin, y + 1.5, margin + doc.getTextWidth(section.title), y + 1.5);
+                    doc.setTextColor(0, 0, 0);
+                    y += 8;
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(10);
+                    const splitText = doc.splitTextToSize(section.text, 170);
+                    doc.text(splitText, margin, y);
+                    y += splitText.length * 5 + 5;
+                });
+                
+                y += 10;
+                doc.text(`Nom du locataire : ${tenant.firstName} ${tenant.lastName}`, margin, y); y += 10;
+                doc.text("Date et signature :", margin, y);
+
+                doc.save(`Reglement_${tenant.lastName}.pdf`);
+            }
+
+            function generateQuittancePDF(tenantId, propertyId, data) {
+                const tenant = allTenants[tenantId];
+                const property = allProperties[propertyId];
+                if (!tenant || !property) { return showConfirm("Données introuvables.", true, "Erreur"); }
+
+                const doc = new jsPDF();
+                const totalRent = parseFloat(property.rentHC || 0) + parseFloat(property.charges || 0);
+                const paymentDate = new Date(data.paymentDate).toLocaleDateString('fr-FR');
+                const period = data.month.toLowerCase();
+                const titleColor = [0, 51, 102];
+                
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(18); 
+                doc.setTextColor(titleColor[0], titleColor[1], titleColor[2]);
+                doc.text("Quittance de loyer", 20, 20);
+                doc.setTextColor(0,0,0);
+
+                doc.setFontSize(12); 
+                doc.text(`Quittance de loyer du mois de ${period}`, 20, 30);
+                
+                doc.setFontSize(10);
+                doc.text(landlordInfo.name + "\n" + landlordInfo.address, 20, 50);
+                doc.text(`${tenant.firstName} ${tenant.lastName}\n${property.address.street}\n${property.address.postalCode} ${property.address.city}`, 130, 50);
+                
+                doc.text(`Fait à Trévoux, le ${new Date().toLocaleDateString('fr-FR')}`, 20, 80);
+                doc.text(`Adresse de la location : ${property.address.street}, ${property.address.postalCode} ${property.address.city}`, 20, 90);
+
+                const bodyText = `Je soussigné ${landlordInfo.manager} pour ${landlordInfo.name}, propriétaire du logement désigné ci-dessus, déclare avoir reçu de ${tenant.firstName} ${tenant.lastName}, la somme de ${totalRent.toFixed(2)} € (${numberToWords(totalRent)} euros), au titre du paiement du loyer et des charges pour la période de location du mois de ${period} et lui en donne quittance, sous réserve de tous mes droits.`;
+                const splitBody = doc.splitTextToSize(bodyText, 170);
+                doc.text(splitBody, 20, 110);
+                
+                let y = 110 + splitBody.length * 5 + 10;
+                doc.setFont('helvetica', 'bold'); doc.text("Détail du règlement :", 20, y); y += 7;
+                doc.setFont('helvetica', 'normal');
+                doc.text(`Loyer hors charges : ${parseFloat(property.rentHC || 0).toFixed(2)} €`, 25, y); y += 5;
+                doc.text(`Provision sur charges : ${parseFloat(property.charges || 0).toFixed(2)} €`, 25, y); y += 7;
+                doc.setFont('helvetica', 'bold');
+                doc.text(`Total : ${totalRent.toFixed(2)} €`, 20, y); y += 7;
+                doc.setFont('helvetica', 'normal');
+                doc.text(`Date du paiement : le ${paymentDate}`, 20, y);
+                y += 20;
+
+                doc.setFontSize(8);
+                const footerText = `Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement partiel du montant du présent terme. Elle est à conserver pendant trois ans par le locataire (loi n° 89-462 du 6 juillet 1989 : art. 7-1).`;
+                const splitFooter = doc.splitTextToSize(footerText, 170);
+                doc.text(splitFooter, 20, 270);
+
+                doc.save(`Quittance_${tenant.lastName}_${data.month.replace(/\s/g, '_')}.pdf`);
+            }
+
+            function generateDepositReceiptPDF(tenantId, propertyId, data) {
+                const tenant = allTenants[tenantId];
+                const property = allProperties[propertyId];
+                if (!tenant || !property) { return showConfirm("Données introuvables.", true, "Erreur"); }
+
+                const doc = new jsPDF();
+                const paymentDate = new Date(data.paymentDate).toLocaleDateString('fr-FR');
+                const titleColor = [0, 51, 102];
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(18);
+                doc.setTextColor(titleColor[0], titleColor[1], titleColor[2]);
+                doc.text("Reçu de dépôt de garantie", 20, 20);
+                doc.setTextColor(0,0,0);
+                
+                doc.setFontSize(10);
+                doc.text(landlordInfo.name + "\n" + landlordInfo.address, 20, 50);
+                doc.text(`${tenant.firstName} ${tenant.lastName}\n${property.address.street}\n${property.address.postalCode} ${property.address.city}`, 130, 50);
+
+                doc.text(`Fait à Trévoux, le ${new Date().toLocaleDateString('fr-FR')}`, 20, 80);
+                doc.text(`Adresse de la location : ${property.address.street}, ${property.address.postalCode} ${property.address.city}`, 20, 90);
+
+                const bodyText = `Je soussigné ${landlordInfo.manager} pour ${landlordInfo.name}, propriétaire du logement désigné ci-dessus, déclare avoir reçu de ${tenant.firstName} ${tenant.lastName}, la somme de ${data.amount}€ (${numberToWords(parseFloat(data.amount))} euros), au titre du dépôt de garantie relatif au bail du logement situé au ${property.address.street} à ${property.address.city}.`;
+                const splitBody = doc.splitTextToSize(bodyText, 170);
+                doc.text(splitBody, 20, 110);
+
+                let y = 110 + splitBody.length * 5 + 10;
+                doc.setFont('helvetica', 'bold');
+                doc.text(`Total : ${data.amount} euros`, 20, y); y += 7;
+                doc.setFont('helvetica', 'normal');
+                doc.text(`Date du paiement : le ${paymentDate}`, 20, y);
+                y += 20;
+                
+                doc.save(`Recu_Depot_Garantie_${tenant.lastName}.pdf`);
+            }
+
+            async function fetchCities(postalCode, cityToSelect = null) {
+                postalCodeLoader.style.display = 'block';
+                addressError.classList.add('hidden');
+                try {
+                    const response = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${postalCode}&type=municipality&limit=15&postcode=${postalCode}`);
+                    if (!response.ok) throw new Error('Network response was not ok');
+                    const data = await response.json();
+                    citySelect.innerHTML = '';
+                    if (data.features.length > 0) {
+                        data.features.forEach(feature => {
+                            const option = document.createElement('option');
+                            option.value = feature.properties.city;
+                            option.textContent = feature.properties.city;
+                            citySelect.appendChild(option);
+                        });
+                        citySelect.disabled = false;
+                        if (cityToSelect) citySelect.value = cityToSelect;
+                    } else {
+                        citySelect.innerHTML = '<option value="">Aucune ville trouvée</option>';
+                        citySelect.disabled = true;
+                    }
+                } catch (error) {
+                    console.error('Fetch cities error:', error);
+                    addressError.textContent = 'Erreur de recherche d\'adresse.';
+                    addressError.classList.remove('hidden');
+                    citySelect.innerHTML = '<option value="">Erreur</option>';
+                    citySelect.disabled = true;
+                } finally {
+                    postalCodeLoader.style.display = 'none';
+                }
+            }
+
+            function showConfirm(message, isAlert = false, title = "Confirmation") {
+                return new Promise((resolve) => {
+                    const confirmModal = document.getElementById('confirmModal');
+                    const titleEl = document.getElementById('confirmModalTitle');
+                    const messageEl = document.getElementById('confirmModalMessage');
+                    const okBtn = document.getElementById('confirmOkBtn');
+                    const cancelBtn = document.getElementById('confirmCancelBtn');
+
+                    titleEl.textContent = title;
+                    messageEl.textContent = message;
+
+                    if (isAlert) {
+                        cancelBtn.style.display = 'none';
+                        okBtn.textContent = 'OK';
+                    } else {
+                        cancelBtn.style.display = 'inline-flex';
+                        okBtn.textContent = 'Confirmer';
+                    }
+
+                    confirmModal.classList.add('flex');
+                    refreshIcons();
+
+                    const close = (value) => {
+                        confirmModal.classList.remove('flex');
+                        okBtn.onclick = null;
+                        cancelBtn.onclick = null;
+                        resolve(value);
+                    };
+
+                    okBtn.onclick = () => close(true);
+                    cancelBtn.onclick = () => close(false);
+                });
+            }
+            
+            // --- EVENT LISTENERS ---
+            
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    tabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    const viewId = `view-${tab.id.split('-')[1]}`;
+                    views.forEach(v => v.classList.remove('active'));
+                    document.getElementById(viewId).classList.add('active');
+                });
+            });
+
+            addPropertyBtn.addEventListener('click', () => {
+                document.getElementById('propertyModalTitle').textContent = 'Ajouter un nouveau bien';
+                propertyForm.reset();
+                document.getElementById('propertyId').value = '';
+                citySelect.innerHTML = '<option value="">Saisir un CP</option>';
+                citySelect.disabled = true;
+                propertyModal.classList.add('flex');
+            });
+
+            propertyForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!userId) return;
+                const propertyId = document.getElementById('propertyId').value;
+                const data = {
+                    name: document.getElementById('propertyName').value,
+                    address: { street: document.getElementById('streetAddress').value, postalCode: document.getElementById('postalCode').value, city: document.getElementById('city').value },
+                    fiscalId: document.getElementById('fiscalId').value,
+                    rentHC: document.getElementById('rentHC').value,
+                    charges: document.getElementById('charges').value,
+                    housingType: document.getElementById('housingType').value,
+                    buildingType: document.getElementById('buildingType').value,
+                    destination: document.getElementById('destination').value,
+                    constructionPeriod: document.getElementById('constructionPeriod').value,
+                    surface: document.getElementById('surface').value,
+                    rooms: document.getElementById('rooms').value,
+                    otherParts: document.getElementById('otherParts').value,
+                    equipments: document.getElementById('equipments').value,
+                    heatingType: document.getElementById('heatingType').value,
+                    hotWaterType: document.getElementById('hotWaterType').value,
+                    energyClass: document.getElementById('energyClass').value,
+                };
+
+                try {
+                    const collectionPath = `artifacts/${appId}/users/${userId}/properties`;
+                    if (propertyId) {
+                        await setDoc(doc(db, collectionPath, propertyId), data, { merge: true });
+                    } else {
+                        data.createdAt = new Date();
+                        data.status = 'available';
+                        data.tenantId = null;
+                        await addDoc(collection(db, collectionPath), data);
+                    }
+                    propertyModal.classList.remove('flex');
+                } catch (error) { 
+                    console.error("Property Save Error: ", error);
+                    showConfirm("Erreur lors de la sauvegarde du bien.", true, "Erreur");
+                }
+            });
+
+            addTenantBtn.addEventListener('click', () => {
+                document.getElementById('tenantModalTitle').textContent = 'Ajouter un locataire';
+                tenantForm.reset();
+                document.getElementById('tenantId').value = '';
+                tenantModal.classList.add('flex');
+            });
+
+            tenantForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if(!userId) return;
+                const tenantId = document.getElementById('tenantId').value;
+                const data = {
+                    firstName: document.getElementById('tenantFirstName').value, lastName: document.getElementById('tenantLastName').value, email: document.getElementById('tenantEmail').value, phone: document.getElementById('tenantPhone').value,
+                    guarantor: { 
+                        firstName: document.getElementById('guarantorFirstName').value, 
+                        lastName: document.getElementById('guarantorLastName').value, 
+                        address: document.getElementById('guarantorAddress').value,
+                        birthDate: document.getElementById('guarantorBirthDate').value,
+                        birthPlace: document.getElementById('guarantorBirthPlace').value,
+                    }
+                };
+                try {
+                    const collectionPath = `artifacts/${appId}/users/${userId}/tenants`;
+                    if(tenantId) {
+                        await setDoc(doc(db, collectionPath, tenantId), data, {merge: true});
+                    } else { 
+                        data.createdAt = new Date(); 
+                        await addDoc(collection(db, collectionPath), data); 
+                    }
+                    tenantModal.classList.remove('flex');
+                } catch (error) { 
+                    console.error("Tenant Save Error: ", error); 
+                    showConfirm("Erreur lors de la sauvegarde du locataire.", true, "Erreur");
+                }
+            });
+
+            leaseForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                generateLeasePDF(
+                    document.getElementById('leaseTenantId').value, 
+                    document.getElementById('leasePropertyId').value, 
+                    { 
+                        rent: document.getElementById('leaseRent').value, 
+                        charges: document.getElementById('leaseCharges').value, 
+                        deposit: document.getElementById('leaseDeposit').value, 
+                        paymentDay: document.getElementById('leasePaymentDate').value, 
+                        startDate: document.getElementById('leaseStartDate').value, 
+                        duration: document.getElementById('leaseDuration').value,
+                        reviewDate: document.getElementById('leaseReviewDate').value,
+                        irlQuarter: document.getElementById('leaseIrlQuarter').value
+                    }
+                );
+                leaseModal.classList.remove('flex');
+            });
+
+            quittanceForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                generateQuittancePDF(
+                    document.getElementById('quittanceTenantId').value,
+                    document.getElementById('quittancePropertyId').value,
+                    { month: document.getElementById('quittanceMonth').value, paymentDate: document.getElementById('quittancePaymentDate').value }
+                );
+                quittanceModal.classList.remove('flex');
+            });
+
+            depositReceiptForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                generateDepositReceiptPDF(
+                    document.getElementById('depositTenantId').value,
+                    document.getElementById('depositPropertyId').value,
+                    { amount: document.getElementById('depositAmount').value, paymentDate: document.getElementById('depositPaymentDate').value }
+                );
+                depositReceiptModal.classList.remove('flex');
+            });
+
+            postalCodeInput.addEventListener('input', () => {
+                const postalCode = postalCodeInput.value;
+                if (postalCode.match(/^\d{5}$/)) {
+                    fetchCities(postalCode);
+                } else { 
+                    citySelect.innerHTML = '<option value="">Saisir un CP valide</option>'; 
+                    citySelect.disabled = true; 
+                }
+            });
+
+            document.querySelectorAll('.close-modal-btn, .cancel-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.target.closest('.modal-backdrop').classList.remove('flex');
+                });
+            });
+            
+            // --- MAIN ENTRY POINT ---
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    listenToProperties();
+                    listenToTenants();
+                } else {
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (error) { 
+                        console.error("Auth Error:", error);
+                        document.body.innerHTML = `<div class="p-8 text-center text-red-600">Erreur critique d'authentification. Impossible de charger l'application.</div>`;
+                    }
+                }
+            });
+
+            refreshIcons();
+        }
+    </script>
+</body>
+</html>
